@@ -1,0 +1,69 @@
+# Agenda Link
+
+Put a clickable link to a note in a Google Calendar event, so the information you need is one tap away on your phone or computer.
+
+- Right-click a note in the file explorer, or open the **…** menu of a note, then choose **Add link to a Google Calendar event**.
+- Pick one of your upcoming events, or create a new event.
+- The event description gets a line with the note name and a link that opens the note in Obsidian.
+
+The plugin works on desktop and mobile. The interface follows Obsidian's language (English and French).
+
+## Why a relay page?
+
+Google Calendar on iPhone, and many other apps, only make `https://` links clickable: an `obsidian://` link stays plain text. By default the plugin writes a web link to a small static page ([docs/index.html](docs/index.html), served by GitHub Pages) that immediately opens `obsidian://open?vault=…&file=…`.
+
+The note path is placed after the `#` of the link. Browsers never send this part to the server, so the relay page receives no information about your notes. You can host your own copy of the page and set its address in the settings, or choose direct `obsidian://` links (only clickable on desktop).
+
+## Setup (about 10 minutes, once)
+
+Agenda Link talks directly to Google Calendar with **your own** Google Cloud credentials. No third-party server is involved.
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com/) and create a project (any name).
+2. **APIs & Services → Library**: enable **Google Calendar API**.
+3. **Google Auth Platform → Branding**: fill in an app name and your e-mail.
+4. **Google Auth Platform → Audience**: choose **External**, then **Publish app** (status **In production**). In "Testing" mode Google blocks access unless you add yourself as a test user, and access expires after 7 days.
+5. **Google Auth Platform → Clients → Create client**: type **Desktop app**. Copy the **client ID** and the **client secret**.
+6. In Obsidian: **Settings → Agenda Link**, paste the client ID and secret, then click **Connect an account**:
+   - open the Google sign-in page and allow access. Google shows "Google hasn't verified this app": choose **Advanced**, then **Go to … (unsafe)**. The app is your own, created in step 1;
+   - Google then redirects to an address starting with `http://127.0.0.1` that fails to load. This is expected: copy the whole address from the address bar and paste it into the plugin.
+7. Choose the account and the calendar.
+
+Connect from one device. If your vault is synced (Obsidian Sync, iCloud…), the connection is available on your other devices too.
+
+### Same vault name everywhere
+
+Links open a note by vault name and path. The vault must have the **same name on all your devices**, otherwise Obsidian opens the last note you viewed. The name used in links can be changed in the settings.
+
+## Privacy and network use
+
+- **Network**: the plugin only contacts Google (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`) to sign in, list your calendars and events, create events and edit event descriptions.
+- **Account**: a Google account and a Google Cloud project of your own are required.
+- **Permissions requested**: read your calendar list (`calendar.calendarlist.readonly`) and read/write events (`calendar.events`). The plugin only modifies the description of the event you choose, by appending a line.
+- **Stored data**: the client ID, client secret and refresh token are stored in the plugin's `data.json`, inside your vault's `.obsidian` folder. Do not publish that folder. You can revoke access at any time at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+- No telemetry, no analytics, no other server.
+
+## Development
+
+```bash
+npm install
+npm run dev     # watch mode
+npm run build   # type-check and production build
+```
+
+Copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/agenda-link/`.
+
+---
+
+## En français
+
+Agenda Link ajoute à un événement Google Agenda un lien cliquable vers une note Obsidian. Clic droit sur une note (ou menu **…** de la note ouverte), **Ajouter le lien à un événement Google Agenda**, puis choix d'un événement à venir ou création d'un nouvel événement.
+
+**Mise en place (une fois)** : créez un projet sur console.cloud.google.com, activez l'API Google Calendar, publiez l'application (**En production**, sinon l'accès est bloqué ou expire au bout de 7 jours), créez un ID client de type **Application de bureau**, puis collez l'ID et le code secret dans les réglages du plugin et cliquez sur **Relier un compte**. Après l'autorisation, Google affiche une erreur sur `http://127.0.0.1` : c'est normal, copiez l'adresse complète et collez-la dans le plugin.
+
+**Important** : le coffre doit porter le même nom sur tous vos appareils.
+
+**Confidentialité** : le plugin ne contacte que Google. Les identifiants et le jeton sont rangés dans `data.json`, dans le dossier `.obsidian` du coffre. Le lien passe par une page relais statique ; le chemin de la note se trouve après le `#` et n'est jamais envoyé au serveur.
+
+## License
+
+[MIT](LICENSE)

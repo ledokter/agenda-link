@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Open note</title>
+<style>
+:root{color-scheme:light dark}
+body{font:17px system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:0 16px;text-align:center}
+a.btn{display:inline-block;padding:16px 28px;border-radius:12px;background:#7c3aed;color:#fff;text-decoration:none;font-weight:600}
+p{opacity:.75;max-width:26em;word-break:break-word}
+</style></head><body><main>
+<p id="note"></p>
+<a class="btn" id="open" href="#">Open in Obsidian</a>
+<p id="help"></p>
+</main>
+<script>
+// Relay page of the Agenda Link plugin.
+// Link format: https://…/#v=<vault>&f=<path/to/note>
+// Everything after "#" stays in the browser: it is never sent to the server.
+(function () {
+  var q = new URLSearchParams(location.hash.slice(1));
+  var vault = q.get("v") || "", file = q.get("f") || "";
+  var fr = (navigator.language || "").slice(0, 2) === "fr";
+  var btn = document.getElementById("open");
+  if (fr) btn.textContent = "Ouvrir dans Obsidian";
+  if (!vault || !file) {
+    document.getElementById("note").textContent = fr ? "Aucune note indiquée dans ce lien." : "No note in this link.";
+    btn.style.display = "none";
+    return;
+  }
+  var enc = function (s) { return encodeURIComponent(s); };
+  var url = "obsidian://open?vault=" + enc(vault) + "&file=" + enc(file);
+  btn.href = url;
+  document.getElementById("note").textContent = file.split("/").pop();
+  document.getElementById("help").textContent = fr
+    ? "Si rien ne s'ouvre : vérifiez qu'Obsidian est installé et que le coffre s'appelle « " + vault + " » sur cet appareil."
+    : "If nothing opens: check that Obsidian is installed and that the vault is named \"" + vault + "\" on this device.";
+  location.href = url;
+})();
+</script>
+</body></html>

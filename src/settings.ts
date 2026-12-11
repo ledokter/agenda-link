@@ -1,0 +1,161 @@
+import { App, Modal, Notice, PluginSettingTab, Setting } from "obsidian";
+import type AgendaLinkPlugin from "./main";
+import { CalendarEntry, finishAuth, PendingAuth, startAuth } from "./google";
+import { t } from "./i18n";
+
+export const MAX_DAYS = 365;
+export const DEFAULT_RELAY = "https://ledokter.github.io/agenda-link/";
+
+export interface Settings {
+	clientId: string;
+	clientSecret: string;
+	tokens: Record<string, string>; // account e-mail -> refresh token
+	account: string;
+	calendar: string;
+	days: number;
+	vaultName: string;
+	linkType: "relay" | "direct";
+	relayUrl: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	clientId: "",
+	clientSecret: "",
+	tokens: {},
+	account: "",
+	calendar: "primary",
+	days: 30,
+	vaultName: "",
+	linkType: "relay",
+	relayUrl: DEFAULT_RELAY,
+};
+
+export class AgendaLinkSettingTab extends PluginSettingTab {
+	constructor(app: App, private plugin: AgendaLinkPlugin) { super(app, plugin); }
+
+	display(): void {
+		const { containerEl } = this;
+		const s = this.plugin.settings;
+		containerEl.empty();
+
+		new Setting(containerEl).setName(t("settings.google")).setDesc(t("settings.google.desc")).setHeading();
+
+		new Setting(containerEl).setName(t("settings.clientId")).setDesc(t("settings.clientId.desc"))
+			.addText((c) => c.setValue(s.clientId).onChange(async (v) => { s.clientId = v.trim(); await this.plugin.saveSettings(); }));
+
+		new Setting(containerEl).setName(t("settings.clientSecret")).setDesc(t("settings.clientSecret.desc"))
+			.addText((c) => {
+				c.inputEl.type = "password";
+				c.setValue(s.clientSecret).onChange(async (v) => { s.clientSecret = v.trim(); await this.plugin.saveSettings(); });
+			});
+
+		const emails = Object.keys(s.tokens).sort();
+		const acc = new Setting(containerEl).setName(t("settings.accounts"));
+		acc.addDropdown((d) => {
+			d.addOption("", emails.length ? t("settings.accounts.choose") : t("settings.accounts.none"));
+			emails.forEach((e) => d.addOption(e, e));
+			d.setValue(s.account).onChange(async (v) => {
+				s.account = v;
+				s.calendar = "primary";
+				await this.plugin.saveSettings();
+				this.display();
+			});
+		});
+		acc.addButton((b) => b.setButtonText(t("settings.connect")).onClick(() => {
+			if (!s.clientId || !s.clientSecret) { new Notice(t("settings.needClient")); return; }
+			new ConnectModal(this.app, this.plugin, () => this.display()).open();
+		}));
+		if (s.account) {
+			acc.addExtraButton((b) => b.setIcon("trash").setTooltip(t("settings.disconnect")).onClick(async () => {
+				delete s.tokens[s.account];
+				s.account = "";
+				s.calendar = "primary";
+				await this.plugin.saveSettings();
+				this.display();
+			}));
+			const calSetting = new Setting(containerEl).setName(t("settings.calendar")).setDesc(t("settings.calendar.desc"));
+			calSetting.addDropdown((d) => {
+				d.addOption("primary", t("settings.calendar.primary"));
+				d.setValue(s.calendar).onChange(async (v) => { s.calendar = v; await this.plugin.saveSettings(); });
+				this.plugin.account()?.calendars()
+					.then((cals: CalendarEntry[]) => {
+						cals.filter((c) => !c.primary).forEach((c) => d.addOption(c.id, c.summary));
+						d.setValue(s.calendar);
+					})
+					.catch((e: Error) => calSetting.setDesc(e.message));
+			});
+		}
+
+		new Setting(containerEl).setName(t("settings.links")).setHeading();
+
+		new Setting(containerEl).setName(t("settings.days")).setDesc(t("settings.days.desc", { max: MAX_DAYS }))
+			.addText((c) => {
+				c.inputEl.type = "number";
+				c.setValue(String(s.days)).onChange(async (v) => {
+					const n = parseInt(v, 10);
+					if (!n || n < 1 || n > MAX_DAYS) { new Notice(t("settings.days.bad", { max: MAX_DAYS })); return; }
+					s.days = n;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl).setName(t("settings.vault")).setDesc(t("settings.vault.desc"))
+			.addText((c) => c.setValue(s.vaultName).onChange(async (v) => { s.vaultName = v.trim(); await this.plugin.saveSettings(); }));
+
+		new Setting(containerEl).setName(t("settings.linkType")).setDesc(t("settings.linkType.desc"))
+			.addDropdown((d) => d
+				.addOption("relay", t("settings.linkType.relay"))
+				.addOption("direct", t("settings.linkType.direct"))
+				.setValue(s.linkType)
+				.onChange(async (v) => { s.linkType = v as Settings["linkType"]; await this.plugin.saveSettings(); this.display(); }));
+
+		if (s.linkType === "relay") {
+			new Setting(containerEl).setName(t("settings.relay")).setDesc(t("settings.relay.desc"))
+				.addText((c) => c.setPlaceholder(DEFAULT_RELAY).setValue(s.relayUrl)
+					.onChange(async (v) => { s.relayUrl = v.trim() || DEFAULT_RELAY; await this.plugin.saveSettings(); }));
+		}
+	}
+}
+
+class ConnectModal extends Modal {
+	private pending: PendingAuth | null = null;
+
+	constructor(app: App, private plugin: AgendaLinkPlugin, private onDone: () => void) { super(app); }
+
+	onOpen(): void {
+		const { contentEl } = this;
+		const s = this.plugin.settings;
+		this.setTitle(t("connect.heading"));
+
+		contentEl.createEl("p", { text: t("connect.step1") });
+		new Setting(contentEl).addButton((b) => b.setButtonText(t("connect.open")).setCta().onClick(async () => {
+			this.pending = await startAuth(s);
+			window.open(this.pending.url);
+		}));
+
+		contentEl.createEl("p", { text: t("connect.step2") });
+		let pasted = "";
+		new Setting(contentEl)
+			.addText((c) => {
+				c.setPlaceholder(t("connect.paste")).onChange((v) => (pasted = v));
+				c.inputEl.addClass("agenda-link-wide");
+			})
+			.addButton((b) => b.setButtonText(t("connect.submit")).onClick(async () => {
+				if (!this.pending) { new Notice(t("connect.badState")); return; }
+				try {
+					const { email, refreshToken } = await finishAuth(s, this.pending, pasted);
+					s.tokens[email] = refreshToken;
+					s.account = email;
+					s.calendar = "primary";
+					await this.plugin.saveSettings();
+					new Notice(t("connect.done", { email }));
+					this.close();
+					this.onDone();
+				} catch (e) {
+					new Notice(t("notice.error", { error: (e as Error).message }), 10000);
+				}
+			}));
+	}
+
+	onClose(): void { this.contentEl.empty(); }
+}
