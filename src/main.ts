@@ -35,7 +35,7 @@ export default class AgendaLinkPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, (await this.loadData()) as Partial<Settings> | null);
 		if (!this.settings.vaultName) this.settings.vaultName = this.app.vault.getName();
 	}
 
@@ -56,10 +56,24 @@ export default class AgendaLinkPlugin extends Plugin {
 	}
 
 	noteLink(file: TFile): string {
-		const vault = encodeURIComponent(this.settings.vaultName);
-		const path = encodeURIComponent(file.path.replace(/\.md$/, ""));
-		if (this.settings.linkType === "direct") return `obsidian://open?vault=${vault}&file=${path}`;
-		return `${this.settings.relayUrl.replace(/#.*$/, "")}#v=${vault}&f=${path}`;
+		const path = file.path.replace(/\.md$/, "");
+		if (this.settings.linkType === "direct") {
+			return `obsidian://open?vault=${encodeURIComponent(this.settings.vaultName)}&file=${encodeURIComponent(path)}`;
+		}
+		// The vault and path are masked (base64url), so the note path is not readable in the event.
+		// This is not encryption: anyone with the link can decode it.
+		const bytes = new TextEncoder().encode(`${this.settings.vaultName}\n${path}`);
+		const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+		return `${this.relayBase()}#n=${b64}`;
+	}
+
+	private relayBase(): string { return this.settings.relayUrl.replace(/#.*$/, ""); }
+
+	// Readable link format used before 1.0.1, so events linked by an older version are recognised.
+	private legacyLink(file: TFile): string {
+		const v = encodeURIComponent(this.settings.vaultName);
+		const f = encodeURIComponent(file.path.replace(/\.md$/, ""));
+		return `${this.relayBase()}#v=${v}&f=${f}`;
 	}
 
 	private async share(file: TFile): Promise<void> {
@@ -92,7 +106,8 @@ export default class AgendaLinkPlugin extends Plugin {
 			const ev = await account.getEvent(cal, eventId);
 			const link = this.noteLink(file);
 			const name = ev.summary || t("picker.untitled");
-			if ((ev.description ?? "").includes(link)) {
+			const current = ev.description ?? "";
+			if (current.includes(link) || current.includes(this.legacyLink(file))) {
 				new Notice(t("notice.already", { event: name }));
 				return;
 			}
@@ -106,7 +121,9 @@ export default class AgendaLinkPlugin extends Plugin {
 
 	private async createEvent(account: GoogleAccount, file: TFile, ne: NewEvent): Promise<void> {
 		try {
-			const ev = await account.insert(this.settings.calendar, { ...ne, description: this.descriptionBlock(file) });
+			const block = this.descriptionBlock(file);
+			const description = ne.description ? `${ne.description}\n\n${block}` : block;
+			const ev = await account.insert(this.settings.calendar, { ...ne, description });
 			new Notice(t("notice.created", { event: ev.summary ?? ne.summary }));
 		} catch (e) {
 			new Notice(t("notice.error", { error: (e as Error).message }), 10000);

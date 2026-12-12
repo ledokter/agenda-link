@@ -60,10 +60,14 @@ async function post(url: string, form: Record<string, string>): Promise<RequestU
 	}
 }
 
+interface TokenResponse { access_token?: string; refresh_token?: string; expires_in?: number }
+interface ErrorResponse { error_description?: string; error?: string | { message?: string } }
+
 function errorText(res: RequestUrlResponse): string {
 	try {
-		const j = res.json;
-		return j?.error_description || j?.error?.message || j?.error || res.text.slice(0, 200);
+		const j = res.json as ErrorResponse | null;
+		const err = j?.error;
+		return j?.error_description || (typeof err === "object" ? err?.message : err) || res.text.slice(0, 200);
 	} catch {
 		return res.text.slice(0, 200);
 	}
@@ -87,8 +91,8 @@ export async function finishAuth(creds: ClientCreds, pending: PendingAuth, paste
 		redirect_uri: REDIRECT_URI, grant_type: "authorization_code", code_verifier: pending.verifier,
 	});
 	if (res.status >= 300) throw new Error(t("err.google", { status: res.status, error: errorText(res) }));
-	const tok = res.json;
-	if (!tok.refresh_token) throw new Error(t("connect.noRefresh"));
+	const tok = res.json as TokenResponse;
+	if (!tok.refresh_token || !tok.access_token) throw new Error(t("connect.noRefresh"));
 
 	const list = await apiCall<{ items: CalendarEntry[] }>(tok.access_token, "GET", "/users/me/calendarList?minAccessRole=owner");
 	const primary = list.items.find((c) => c.primary);
@@ -101,6 +105,7 @@ export interface GTime { dateTime?: string; date?: string }
 export interface GEvent {
 	id: string; summary?: string; description?: string; location?: string;
 	htmlLink?: string; start?: GTime; end?: GTime; status?: string;
+	reminders?: { useDefault: boolean; overrides?: { method: string; minutes: number }[] };
 }
 
 async function apiCall<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
@@ -136,8 +141,9 @@ export class GoogleAccount {
 			throw new Error(`${t("err.expired", { email: this.email })} ${t("err.testing")}`);
 		}
 		if (res.status >= 300) throw new Error(t("err.google", { status: res.status, error: errorText(res) }));
-		this.token = res.json.access_token;
-		this.expires = Date.now() + (res.json.expires_in ?? 3600) * 1000;
+		const tok = res.json as TokenResponse;
+		this.token = tok.access_token ?? "";
+		this.expires = Date.now() + (tok.expires_in ?? 3600) * 1000;
 		return this.token;
 	}
 

@@ -66,13 +66,13 @@ export class AgendaLinkSettingTab extends PluginSettingTab {
 			new ConnectModal(this.app, this.plugin, () => this.display()).open();
 		}));
 		if (s.account) {
-			acc.addExtraButton((b) => b.setIcon("trash").setTooltip(t("settings.disconnect")).onClick(async () => {
+			acc.addExtraButton((b) => b.setIcon("trash").setTooltip(t("settings.disconnect")).onClick(() => void (async () => {
 				delete s.tokens[s.account];
 				s.account = "";
 				s.calendar = "primary";
 				await this.plugin.saveSettings();
 				this.display();
-			}));
+			})()));
 			const calSetting = new Setting(containerEl).setName(t("settings.calendar")).setDesc(t("settings.calendar.desc"));
 			calSetting.addDropdown((d) => {
 				d.addOption("primary", t("settings.calendar.primary"));
@@ -128,10 +128,10 @@ class ConnectModal extends Modal {
 		this.setTitle(t("connect.heading"));
 
 		contentEl.createEl("p", { text: t("connect.step1") });
-		new Setting(contentEl).addButton((b) => b.setButtonText(t("connect.open")).setCta().onClick(async () => {
+		new Setting(contentEl).addButton((b) => b.setButtonText(t("connect.open")).setCta().onClick(() => void (async () => {
 			this.pending = await startAuth(s);
 			window.open(this.pending.url);
-		}));
+		})()));
 
 		contentEl.createEl("p", { text: t("connect.step2") });
 		let pasted = "";
@@ -140,7 +140,7 @@ class ConnectModal extends Modal {
 				c.setPlaceholder(t("connect.paste")).onChange((v) => (pasted = v));
 				c.inputEl.addClass("agenda-link-wide");
 			})
-			.addButton((b) => b.setButtonText(t("connect.submit")).onClick(async () => {
+			.addButton((b) => b.setButtonText(t("connect.submit")).onClick(() => void (async () => {
 				if (!this.pending) { new Notice(t("connect.badState")); return; }
 				try {
 					const { email, refreshToken } = await finishAuth(s, this.pending, pasted);
@@ -154,7 +154,7 @@ class ConnectModal extends Modal {
 				} catch (e) {
 					new Notice(t("notice.error", { error: (e as Error).message }), 10000);
 				}
-			}));
+			})()));
 	}
 
 	onClose(): void { this.contentEl.empty(); }

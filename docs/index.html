@@ -1,7 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<!-- The policy below forbids this page from loading or sending anything over the network.
+     It allows only the exact inline script and style of this file (by hash). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qmBf0+VtP3Kg3Bfr1aN2frOeC7b8fuskM8wMnRJnhKw='; style-src 'sha256-nnjAmfnxG7qeLh+LU/zBllX5ruMrEdqSv5naL2RsCac='; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <title>Open note</title>
 <style>
 :root{color-scheme:light dark}
@@ -15,11 +19,22 @@ p{opacity:.75;max-width:26em;word-break:break-word}
 </main>
 <script>
 // Relay page of the Agenda Link plugin.
-// Link format: https://…/#v=<vault>&f=<path/to/note>
-// Everything after "#" stays in the browser: it is never sent to the server.
+// Link formats (everything after "#" stays in the browser, it is never sent to the server):
+//   #n=<base64url of "vault\npath">   masked form, used by the plugin since 1.0.1
+//   #v=<vault>&f=<path>              readable form, still accepted for older links
+// The only thing this page does is open obsidian://open?vault=…&file=…
 (function () {
   var q = new URLSearchParams(location.hash.slice(1));
   var vault = q.get("v") || "", file = q.get("f") || "";
+  var n = q.get("n");
+  if (n) {
+    try {
+      var b = atob(n.replace(/-/g, "+").replace(/_/g, "/"));
+      var s = new TextDecoder().decode(Uint8Array.from(b, function (c) { return c.charCodeAt(0); }));
+      var i = s.indexOf("\n");
+      if (i > 0) { vault = s.slice(0, i); file = s.slice(i + 1); }
+    } catch (e) { vault = file = ""; }
+  }
   var fr = (navigator.language || "").slice(0, 2) === "fr";
   var btn = document.getElementById("open");
   if (fr) btn.textContent = "Ouvrir dans Obsidian";
@@ -28,8 +43,7 @@ p{opacity:.75;max-width:26em;word-break:break-word}
     btn.style.display = "none";
     return;
   }
-  var enc = function (s) { return encodeURIComponent(s); };
-  var url = "obsidian://open?vault=" + enc(vault) + "&file=" + enc(file);
+  var url = "obsidian://open?vault=" + encodeURIComponent(vault) + "&file=" + encodeURIComponent(file);
   btn.href = url;
   document.getElementById("note").textContent = file.split("/").pop();
   document.getElementById("help").textContent = fr

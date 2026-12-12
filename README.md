@@ -12,7 +12,23 @@ The plugin works on desktop and mobile. The interface follows Obsidian's languag
 
 Google Calendar on iPhone, and many other apps, only make `https://` links clickable: an `obsidian://` link stays plain text. By default the plugin writes a web link to a small static page ([docs/index.html](docs/index.html), served by GitHub Pages) that immediately opens `obsidian://open?vault=…&file=…`.
 
-The note path is placed after the `#` of the link. Browsers never send this part to the server, so the relay page receives no information about your notes. You can host your own copy of the page and set its address in the settings, or choose direct `obsidian://` links (only clickable on desktop).
+What the relay page can and cannot learn:
+
+- **The note path stays in your browser.** It is placed after the `#` of the link, and browsers never send this part to the server. GitHub only sees that someone opened the page (IP address and browser, as for any website), not which vault or note.
+- **The path is masked in the event.** The link looks like `https://…/#n=b3JhY2xl…`, so people who can see the event do not read `Clients/Name/…` at a glance. This is not encryption: anyone with the link can decode it.
+- **The page cannot send anything.** Its `Content-Security-Policy` forbids every network request (scripts, images, fonts, `fetch`, forms) and only allows the exact inline script and style of the file, identified by their SHA-256 hash. If the script were changed without updating the policy, the browser would refuse to run it. You can check this yourself in [docs/index.html](docs/index.html) and with `node scripts/relay-csp.mjs`, which recomputes the hashes.
+- **The page stores nothing**: no cookies, no analytics, no server-side code.
+
+### Host your own relay page
+
+If you prefer not to depend on GitHub Pages, any static hosting works (your own server, a NAS, another host):
+
+1. Download [docs/index.html](docs/index.html) and put it on your server, for example at `https://example.com/agenda-link/`.
+2. In **Settings → Agenda Link → Relay page address**, enter that address.
+
+New links will use your page. Links already written in events keep the address they were created with.
+
+You can also choose **Direct obsidian:// link** in the settings: no web page at all, but those links are only clickable on desktop.
 
 ## Setup (about 10 minutes, once)
 
@@ -62,7 +78,9 @@ Agenda Link ajoute à un événement Google Agenda un lien cliquable vers une no
 
 **Important** : le coffre doit porter le même nom sur tous vos appareils.
 
-**Confidentialité** : le plugin ne contacte que Google. Les identifiants et le jeton sont rangés dans `data.json`, dans le dossier `.obsidian` du coffre. Le lien passe par une page relais statique ; le chemin de la note se trouve après le `#` et n'est jamais envoyé au serveur.
+**Confidentialité** : le plugin ne contacte que Google. Les identifiants et le jeton sont rangés dans `data.json`, dans le dossier `.obsidian` du coffre. Le lien passe par une page relais statique ; le chemin de la note se trouve après le `#` et n'est jamais envoyé au serveur. Il est masqué dans l'événement (ce n'est pas un chiffrement). La page n'a le droit de rien envoyer sur le réseau (règle `Content-Security-Policy`) et ne stocke rien.
+
+**Héberger sa propre page relais** : déposez [docs/index.html](docs/index.html) sur n'importe quel hébergement (votre serveur, un NAS…) et indiquez son adresse dans **Réglages → Agenda Link → Adresse de la page relais**. Les liens déjà écrits gardent leur adresse d'origine.
 
 ## License
 
