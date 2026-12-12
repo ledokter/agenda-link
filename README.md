@@ -8,6 +8,8 @@ Put a clickable link to a note in a Google Calendar event, so the information yo
 
 The plugin works on desktop and mobile. The interface follows Obsidian's language (English and French).
 
+**Self-hosting friendly:** the relay page can run on your own VPS, privately behind [Tailscale](https://tailscale.com), with a one-line install script. See [Host your own relay page](#host-your-own-relay-page).
+
 ## Why a relay page?
 
 Google Calendar on iPhone, and many other apps, only make `https://` links clickable: an `obsidian://` link stays plain text. By default the plugin writes a web link to a small static page ([docs/index.html](docs/index.html), served by GitHub Pages) that immediately opens `obsidian://open?vault=…&file=…`.
@@ -21,9 +23,39 @@ What the relay page can and cannot learn:
 
 ### Host your own relay page
 
-If you prefer not to depend on GitHub Pages, any static hosting works (your own server, a NAS, another host):
+If you prefer not to depend on GitHub Pages, any static hosting works (your own server, a NAS, another host): the relay page is a single file, [docs/index.html](docs/index.html).
 
-1. Download [docs/index.html](docs/index.html) and put it on your server, for example at `https://example.com/agenda-link/`.
+#### On a VPS or home server, with the install script (Debian/Ubuntu)
+
+[scripts/install-relay.sh](scripts/install-relay.sh) installs nginx if needed, copies the page and creates an nginx site that serves only this page, with access logs turned off (visitor IP addresses are not recorded).
+
+```bash
+git clone https://github.com/ledokter/agenda-link.git
+cd agenda-link
+sudo ./scripts/install-relay.sh --tailscale
+```
+
+The script prints the address to paste in **Settings → Agenda Link → Relay page address**, for example `http://100.101.102.103:8166/`.
+
+| Option | Use |
+|---|---|
+| `--tailscale` | Private hosting: listen only on the machine's Tailscale IP. Only devices on your tailnet can open the links; traffic is encrypted by Tailscale, so plain `http://` is fine. |
+| `--listen IP` | Listen on a specific address (default: all addresses). |
+| `--port N` | Port (default: 8166). Open it in your firewall if you are not using Tailscale. |
+| `--domain NAME` | Domain name of the site. Then add HTTPS with `sudo certbot --nginx -d NAME`. |
+| `--dir PATH` | Where to put the page (default: `/var/www/agenda-link`). |
+| `--dry-run` | Show what would be done, change nothing. |
+| `--uninstall` | Remove the page and its nginx site. |
+
+Tips for Tailscale:
+
+- Use the Tailscale **IP address**, not the MagicDNS name: Google Calendar on iPhone makes `http://100.x.y.z:port/` links clickable.
+- On each phone or computer that opens links, keep Tailscale connected.
+- With `--tailscale`, the script sets `net.ipv4.ip_nonlocal_bind = 1` so nginx can start at boot before Tailscale has brought up its address.
+
+#### Manually
+
+1. Put [docs/index.html](docs/index.html) on your server, for example at `https://example.com/agenda-link/`.
 2. In **Settings → Agenda Link → Relay page address**, enter that address.
 
 New links will use your page. Links already written in events keep the address they were created with.
@@ -81,6 +113,16 @@ Agenda Link ajoute à un événement Google Agenda un lien cliquable vers une no
 **Confidentialité** : le plugin ne contacte que Google. Les identifiants et le jeton sont rangés dans `data.json`, dans le dossier `.obsidian` du coffre. Le lien passe par une page relais statique ; le chemin de la note se trouve après le `#` et n'est jamais envoyé au serveur. Il est masqué dans l'événement (ce n'est pas un chiffrement). La page n'a le droit de rien envoyer sur le réseau (règle `Content-Security-Policy`) et ne stocke rien.
 
 **Héberger sa propre page relais** : déposez [docs/index.html](docs/index.html) sur n'importe quel hébergement (votre serveur, un NAS…) et indiquez son adresse dans **Réglages → Agenda Link → Adresse de la page relais**. Les liens déjà écrits gardent leur adresse d'origine.
+
+**Sur un VPS, en privé avec Tailscale** : le script [scripts/install-relay.sh](scripts/install-relay.sh) installe nginx si besoin, copie la page et ne la sert que sur l'IP Tailscale de la machine, sans journal des visites :
+
+```bash
+git clone https://github.com/ledokter/agenda-link.git
+cd agenda-link
+sudo ./scripts/install-relay.sh --tailscale
+```
+
+Il affiche l'adresse à coller dans les réglages, par exemple `http://100.101.102.103:8166/`. Seuls vos appareils connectés à Tailscale peuvent ouvrir les liens. Utilisez l'adresse IP Tailscale et non le nom MagicDNS : Google Agenda sur iPhone rend cliquables les liens `http://100.x.y.z:port/`. Autres options : `--port`, `--listen`, `--domain` (puis HTTPS avec certbot), `--dry-run`, `--uninstall`.
 
 ## License
 
