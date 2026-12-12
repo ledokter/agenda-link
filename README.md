@@ -4,6 +4,14 @@ Put a clickable link to a note in a Google Calendar event, so the information yo
 
 ![Agenda Link: right-click a note, create or pick a Google Calendar event, tap the link to open the note](./images/screenshot-en.png)
 
+On mobile:
+
+<p>
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-1-en.png" width="260" alt="Long-press a note, then Add link to a Google Calendar event">
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-2-en.png" width="260" alt="Agenda Link in Community plugins">
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-3-en.png" width="260" alt="Connect your Google account">
+</p>
+
 - Right-click a note in the file explorer, or open the **…** menu of a note, then choose **Add link to a Google Calendar event**.
 - Pick one of your upcoming events, or create a new event.
 - The event description gets a line with the note name and a link that opens the note in Obsidian.
@@ -107,6 +115,14 @@ Copy `main.js`, `manifest.json` and `styles.css` to `<vault>/.obsidian/plugins/a
 ## En français
 
 ![Agenda Link : clic droit sur une note, création ou choix d'un événement Google Agenda, clic sur le lien pour ouvrir la note](./images/screenshot-fr.png)
+
+Sur mobile :
+
+<p>
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-1-fr.png" width="260" alt="Appui long sur une note, puis Ajouter le lien à un événement Google Agenda">
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-2-fr.png" width="260" alt="Agenda Link dans les plugins communautaires">
+  <img src="https://raw.githubusercontent.com/ledokter/agenda-link/main/images/mobile-3-fr.png" width="260" alt="Relier votre compte Google">
+</p>
 
 Agenda Link ajoute à un événement Google Agenda un lien cliquable vers une note Obsidian. Clic droit sur une note (ou menu **…** de la note ouverte), **Ajouter le lien à un événement Google Agenda**, puis choix d'un événement à venir ou création d'un nouvel événement.
 
