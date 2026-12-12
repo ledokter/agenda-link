@@ -162,6 +162,18 @@ class ConnectModal extends Modal {
 		if (Platform.isMobile) contentEl.createEl("p", { text: t("connect.mobile"), cls: "setting-item-description" });
 		contentEl.createEl("p", { text: t("connect.step2") });
 		let field: HTMLTextAreaElement | null = null;
+		// Main action first and full width: on a phone, pasting from the clipboard is the easy path.
+		new Setting(contentEl).setClass("agenda-link-paste").addButton((b) => b
+			.setButtonText(t("connect.pasteButton"))
+			.setCta()
+			.onClick(() => void (async () => {
+				let text = "";
+				try { text = await navigator.clipboard.readText(); } catch { /* clipboard access refused */ }
+				if (!text.includes("code=")) { new Notice(t("connect.clipboardEmpty"), 8000); return; }
+				if (field) field.value = text;
+				await this.connect(text);
+			})()));
+		contentEl.createEl("p", { text: t("connect.orPaste"), cls: "setting-item-description" });
 		new Setting(contentEl).addTextArea((c) => {
 			c.setPlaceholder(t("connect.paste"));
 			c.inputEl.rows = 3;
@@ -169,14 +181,7 @@ class ConnectModal extends Modal {
 			field = c.inputEl;
 		});
 		new Setting(contentEl)
-			.addButton((b) => b.setButtonText(t("connect.pasteButton")).onClick(() => void (async () => {
-				let text = "";
-				try { text = await navigator.clipboard.readText(); } catch { /* clipboard access refused */ }
-				if (!text.includes("code=")) { new Notice(t("connect.clipboardEmpty"), 8000); return; }
-				if (field) field.value = text;
-				await this.connect(text);
-			})()))
-			.addButton((b) => b.setButtonText(t("connect.submit")).setCta().onClick(() => void this.connect(field?.value ?? "")));
+			.addButton((b) => b.setButtonText(t("connect.submit")).onClick(() => void this.connect(field?.value ?? "")));
 	}
 
 	private async connect(pasted: string): Promise<void> {

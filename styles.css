@@ -16,3 +16,20 @@
 	background-color: var(--interactive-accent-hover);
 	color: var(--text-on-accent);
 }
+
+.agenda-link-paste {
+	border-top: none;
+}
+.agenda-link-paste .setting-item-info {
+	display: none;
+}
+.agenda-link-paste .setting-item-control {
+	justify-content: stretch;
+}
+.agenda-link-paste button {
+	width: 100%;
+	height: auto;
+	padding: var(--size-4-3) var(--size-4-4);
+	font-size: var(--font-ui-medium);
+	white-space: normal;
+}

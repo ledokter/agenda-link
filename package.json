@@ -1,6 +1,6 @@
 {
 	"name": "agenda-link",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "Link notes to Google Calendar events.",
 	"main": "main.js",
 	"scripts": {
