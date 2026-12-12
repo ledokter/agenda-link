@@ -1,4 +1,4 @@
-import { App, Modal, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Modal, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
 import type AgendaLinkPlugin from "./main";
 import { CalendarEntry, finishAuth, PendingAuth, startAuth } from "./google";
 import { t } from "./i18n";
@@ -128,11 +128,23 @@ class ConnectModal extends Modal {
 		this.setTitle(t("connect.heading"));
 
 		contentEl.createEl("p", { text: t("connect.step1") });
-		new Setting(contentEl).addButton((b) => b.setButtonText(t("connect.open")).setCta().onClick(() => void (async () => {
-			this.pending = await startAuth(s);
-			window.open(this.pending.url);
+		// A real link rather than window.open() after an await: iOS only opens a page from a direct tap.
+		const open = new Setting(contentEl);
+		const link = open.controlEl.createEl("a", {
+			text: t("connect.open"),
+			cls: "agenda-link-button",
+			attr: { target: "_blank", rel: "noopener" },
+		});
+		open.addButton((b) => b.setButtonText(t("connect.copy")).onClick(() => void (async () => {
+			if (!this.pending) return;
+			await navigator.clipboard.writeText(this.pending.url);
+			new Notice(t("connect.copied"));
 		})()));
+		startAuth(s)
+			.then((p) => { this.pending = p; link.href = p.url; })
+			.catch((e: Error) => new Notice(t("notice.error", { error: e.message }), 10000));
 
+		if (Platform.isMobile) contentEl.createEl("p", { text: t("connect.mobile"), cls: "setting-item-description" });
 		contentEl.createEl("p", { text: t("connect.step2") });
 		let pasted = "";
 		new Setting(contentEl)
