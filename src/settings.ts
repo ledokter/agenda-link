@@ -4,6 +4,7 @@ import { CalendarEntry, finishAuth, PendingAuth, startAuth } from "./google";
 import { t } from "./i18n";
 
 export const MAX_DAYS = 365;
+const PENDING_MAX_AGE = 10 * 60 * 1000; // Google authorization codes are short-lived
 export const DEFAULT_RELAY = "https://ledokter.github.io/agenda-link/";
 
 export interface Settings {
@@ -16,6 +17,8 @@ export interface Settings {
 	vaultName: string;
 	linkType: "relay" | "direct";
 	relayUrl: string;
+	/** Sign-in in progress, kept so it survives the app being closed while the user is in the browser (phones). */
+	pendingAuth?: PendingAuth & { created: number };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -140,33 +143,58 @@ class ConnectModal extends Modal {
 			await navigator.clipboard.writeText(this.pending.url);
 			new Notice(t("connect.copied"));
 		})()));
-		startAuth(s)
-			.then((p) => { this.pending = p; link.href = p.url; })
-			.catch((e: Error) => new Notice(t("notice.error", { error: e.message }), 10000));
+		// Reuse a recent sign-in attempt: on a phone, Obsidian may be reloaded while the user is in the browser.
+		const recent = s.pendingAuth && Date.now() - s.pendingAuth.created < PENDING_MAX_AGE ? s.pendingAuth : null;
+		if (recent) {
+			this.pending = recent;
+			link.href = recent.url;
+		} else {
+			startAuth(s)
+				.then(async (p) => {
+					this.pending = p;
+					link.href = p.url;
+					s.pendingAuth = { ...p, created: Date.now() };
+					await this.plugin.saveSettings();
+				})
+				.catch((e: Error) => new Notice(t("notice.error", { error: e.message }), 10000));
+		}
 
 		if (Platform.isMobile) contentEl.createEl("p", { text: t("connect.mobile"), cls: "setting-item-description" });
 		contentEl.createEl("p", { text: t("connect.step2") });
-		let pasted = "";
+		let field: HTMLTextAreaElement | null = null;
+		new Setting(contentEl).addTextArea((c) => {
+			c.setPlaceholder(t("connect.paste"));
+			c.inputEl.rows = 3;
+			c.inputEl.addClass("agenda-link-wide");
+			field = c.inputEl;
+		});
 		new Setting(contentEl)
-			.addText((c) => {
-				c.setPlaceholder(t("connect.paste")).onChange((v) => (pasted = v));
-				c.inputEl.addClass("agenda-link-wide");
-			})
-			.addButton((b) => b.setButtonText(t("connect.submit")).onClick(() => void (async () => {
-				if (!this.pending) { new Notice(t("connect.badState")); return; }
-				try {
-					const { email, refreshToken } = await finishAuth(s, this.pending, pasted);
-					s.tokens[email] = refreshToken;
-					s.account = email;
-					s.calendar = "primary";
-					await this.plugin.saveSettings();
-					new Notice(t("connect.done", { email }));
-					this.close();
-					this.onDone();
-				} catch (e) {
-					new Notice(t("notice.error", { error: (e as Error).message }), 10000);
-				}
-			})()));
+			.addButton((b) => b.setButtonText(t("connect.pasteButton")).onClick(() => void (async () => {
+				let text = "";
+				try { text = await navigator.clipboard.readText(); } catch { /* clipboard access refused */ }
+				if (!text.includes("code=")) { new Notice(t("connect.clipboardEmpty"), 8000); return; }
+				if (field) field.value = text;
+				await this.connect(text);
+			})()))
+			.addButton((b) => b.setButtonText(t("connect.submit")).setCta().onClick(() => void this.connect(field?.value ?? "")));
+	}
+
+	private async connect(pasted: string): Promise<void> {
+		const s = this.plugin.settings;
+		if (!this.pending) { new Notice(t("connect.badState")); return; }
+		try {
+			const { email, refreshToken } = await finishAuth(s, this.pending, pasted);
+			s.tokens[email] = refreshToken;
+			s.account = email;
+			s.calendar = "primary";
+			delete s.pendingAuth;
+			await this.plugin.saveSettings();
+			new Notice(t("connect.done", { email }));
+			this.close();
+			this.onDone();
+		} catch (e) {
+			new Notice(t("notice.error", { error: (e as Error).message }), 10000);
+		}
 	}
 
 	onClose(): void { this.contentEl.empty(); }
